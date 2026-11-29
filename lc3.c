@@ -94,26 +94,16 @@ int main()
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-<<<<<<< HEAD
-    memory[0x3000] = 0x2006; /* LD R0, offset 6 → 'H' */
-    memory[0x3001] = 0xF021; /* OUT */
-    memory[0x3002] = 0x2005; /* LD R0, offset 5 → 'I' */
-    memory[0x3003] = 0xF021; /* OUT */
-    memory[0x3004] = 0x2004; /* LD R0, offset 4 → '\n' */
-    memory[0x3005] = 0xF021; /* OUT */
-    memory[0x3006] = 0xF025; /* HALT */
-    memory[0x3007] = 'H';
-    memory[0x3008] = 'I';
-    memory[0x3009] = '\n';
-=======
-    memory[0x3000] = 0x2004;   /* LD R0, offset 4 → loads 'H' */
-    memory[0x3001] = 0xF021;   /* OUT */
-    memory[0x3002] = 0x2003;   /* LD R0, offset 3 → loads 'I' */
-    memory[0x3003] = 0xF021;   /* OUT */
-    memory[0x3004] = 0xF025;   /* HALT */
-    memory[0x3005] = 'H';
-    memory[0x3006] = 'I';
->>>>>>> 732130f (PUTS)
+    memory[0x3000] = 0xE002;   /* LEA R0, offset 2 → R0 = 0x3003 */
+    memory[0x3001] = 0xF022;   /* PUTS */
+    memory[0x3002] = 0xF025;   /* HALT */
+    memory[0x3003] = 'H';
+    memory[0x3004] = 'e';
+    memory[0x3005] = 'l';
+    memory[0x3006] = 'l';
+    memory[0x3007] = 'o';
+    memory[0x3008] = '\n';
+    memory[0x3009] = 0;
     while (running)
     {
         uint16_t instr = memory[reg[R_PC]];
@@ -276,17 +266,20 @@ int main()
             break;
             case (TRAP_OUT):
             {
-<<<<<<< HEAD
-                char c = (char)reg[R_R0];
-                printf("%c", c);
-=======
                 putc((char)reg[R_R0], stdout);
->>>>>>> 732130f (PUTS)
                 fflush(stdout);
             }
             break;
             case (TRAP_PUTS):
             {
+                uint16_t current_address = reg[R_R0];
+                while(memory[current_address] != 0)
+                {
+                    printf("%c", (char)memory[current_address]);
+                    current_address += 1;
+                    
+                }
+                fflush(stdout);
             }
             break;
             case (TRAP_IN):
