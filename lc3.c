@@ -94,16 +94,9 @@ int main()
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-    memory[0x3000] = 0xE002;   /* LEA R0, offset 2 → R0 = 0x3003 */
-    memory[0x3001] = 0xF022;   /* PUTS */
+    memory[0x3000] = 0xF020;   /* GETC */
+    memory[0x3001] = 0xF021;   /* OUT */
     memory[0x3002] = 0xF025;   /* HALT */
-    memory[0x3003] = 'H';
-    memory[0x3004] = 'e';
-    memory[0x3005] = 'l';
-    memory[0x3006] = 'l';
-    memory[0x3007] = 'o';
-    memory[0x3008] = '\n';
-    memory[0x3009] = 0;
     while (running)
     {
         uint16_t instr = memory[reg[R_PC]];
@@ -262,6 +255,11 @@ int main()
             {
             case (TRAP_GETC):
             {
+                uint16_t ch;
+                ch = getchar();
+                reg[R_R0] = ch;
+                update_flags(R_R0);
+
             }
             break;
             case (TRAP_OUT):
