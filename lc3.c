@@ -94,7 +94,7 @@ int main()
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-    memory[0x3000] = 0xF020;   /* GETC */
+    memory[0x3000] = 0xF023;   /* IN */
     memory[0x3001] = 0xF021;   /* OUT */
     memory[0x3002] = 0xF025;   /* HALT */
     while (running)
@@ -282,6 +282,13 @@ int main()
             break;
             case (TRAP_IN):
             {
+                printf("Enter a character: ");
+                fflush(stdout);
+                uint16_t ch = getchar();
+                printf("%c", (char)ch);
+                fflush(stdout);
+                reg[R_R0] = ch;
+                update_flags(R_R0);
             }
             break;
             case (TRAP_PUTSP):
