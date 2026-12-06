@@ -94,9 +94,12 @@ int main()
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-    memory[0x3000] = 0xF023;   /* IN */
-    memory[0x3001] = 0xF021;   /* OUT */
-    memory[0x3002] = 0xF025;   /* HALT */
+    memory[0x3000] = 0xE002; /* LEA R0, offset 2 → R0 = 0x3003 */
+    memory[0x3001] = 0xF024; /* PUTSP */
+    memory[0x3002] = 0xF025; /* HALT */
+    memory[0x3003] = 0x6948; /* 'H' 'i' */
+    memory[0x3004] = 0x0A21; /* '!' '\n' */
+    memory[0x3005] = 0x0000; /* end */
     while (running)
     {
         uint16_t instr = memory[reg[R_PC]];
@@ -259,7 +262,6 @@ int main()
                 ch = getchar();
                 reg[R_R0] = ch;
                 update_flags(R_R0);
-
             }
             break;
             case (TRAP_OUT):
@@ -271,11 +273,10 @@ int main()
             case (TRAP_PUTS):
             {
                 uint16_t current_address = reg[R_R0];
-                while(memory[current_address] != 0)
+                while (memory[current_address] != 0)
                 {
                     printf("%c", (char)memory[current_address]);
                     current_address += 1;
-                    
                 }
                 fflush(stdout);
             }
@@ -293,6 +294,19 @@ int main()
             break;
             case (TRAP_PUTSP):
             {
+                uint16_t add = reg[R_R0];
+                while (memory[add] != 0)
+                {
+                    uint16_t L = memory[add] & 0xFF;
+                    uint16_t H = memory[add] >> 8;
+                    printf("%c", (char)L);
+                    if (H != 0)
+                    {
+                        printf("%c", (char)H);
+                    }
+                    add += 1;
+                }
+                fflush(stdout);
             }
             break;
             case (TRAP_HALT):
