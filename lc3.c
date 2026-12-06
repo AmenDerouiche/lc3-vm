@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
+#include <sys/select.h>
+#include <unistd.h>
 
 #define MEMORY_MAX (1 << 16)
 uint16_t memory[MEMORY_MAX];
@@ -63,6 +65,12 @@ enum
     TRAP_HALT = 0x25
 };
 
+enum
+{
+    MR_KBSR = 0xFE00,
+    MR_KBDR = 0xFE02
+};
+
 uint16_t sign_extend(uint16_t x, int bit_count)
 {
     uint16_t msb_bit = (x >> (bit_count - 1)) & 0x1;
@@ -92,8 +100,30 @@ void mem_write(uint16_t address, uint16_t value)
     memory[address] = value;
 }
 
+uint16_t check_key(void)
+{
+    fd_set readfds;
+    FD_ZERO(&readfds);
+    FD_SET(STDIN_FILENO, &readfds);
+
+    struct timeval timeout = {0, 0};
+    return select(1, &readfds, NULL, NULL, &timeout) != 0;
+}
+
 uint16_t mem_read(uint16_t address)
 {
+    if (address == MR_KBSR)
+    {
+        if (check_key())
+        {
+            memory[MR_KBSR] = (1 << 15);
+            memory[MR_KBDR] = getchar();
+        }
+        else
+        {
+            memory[MR_KBSR] = 0;
+        }
+    }
     return memory[address];
 }
 
