@@ -130,6 +130,13 @@ uint16_t mem_read(uint16_t address)
     return memory[address];
 }
 
+uint16_t swap16(uint16_t x)
+{
+    uint16_t L = x << 8;
+    uint16_t H = x >> 8;
+    return L | H;
+}
+
 struct termios original_tio;
 
 void disable_input_buffering(void)
