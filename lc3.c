@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <sys/select.h>
 #include <unistd.h>
+#include <termios.h>
+#include <signal.h>
+#include <stdlib.h>
 
 #define MEMORY_MAX (1 << 16)
 uint16_t memory[MEMORY_MAX];
@@ -127,19 +130,40 @@ uint16_t mem_read(uint16_t address)
     return memory[address];
 }
 
+struct termios original_tio;
+
+void disable_input_buffering(void)
+{
+    tcgetattr(STDIN_FILENO, &original_tio);     /* save current settings */
+    struct termios new_tio = original_tio;      /* copy them */
+    new_tio.c_lflag &= ~ICANON & ~ECHO;         /* turn off line mode and echo */
+    tcsetattr(STDIN_FILENO, TCSANOW, &new_tio); /* apply now */
+}
+
+void restore_input_buffering(void)
+{
+    tcsetattr(STDIN_FILENO, TCSANOW, &original_tio);
+}
+
+void handle_interrupt(int signal)
+{
+    restore_input_buffering();
+    printf("\n");
+    exit(-2);
+}
+
 int main()
 
 {
+    signal(SIGINT, handle_interrupt);
+    disable_input_buffering();
 
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-    memory[0x3000] = 0xE002; /* LEA R0, offset 2 → R0 = 0x3003 */
-    memory[0x3001] = 0xF024; /* PUTSP */
+    memory[0x3000] = 0xF020; /* GETC */
+    memory[0x3001] = 0xF021; /* OUT */
     memory[0x3002] = 0xF025; /* HALT */
-    memory[0x3003] = 0x6948; /* 'H' 'i' */
-    memory[0x3004] = 0x0A21; /* '!' '\n' */
-    memory[0x3005] = 0x0000; /* end */
     while (running)
     {
         uint16_t instr = mem_read(reg[R_PC]);
@@ -366,6 +390,6 @@ int main()
             break;
         }
     }
-
+    restore_input_buffering();
     return 0;
 }
