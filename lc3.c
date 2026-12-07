@@ -159,18 +159,53 @@ void handle_interrupt(int signal)
     exit(-2);
 }
 
-int main()
+int read_image(const char *path)
+{
+    FILE *file = fopen(path, "rb");
+    if (!file)
+    {
+        return 0;
+    }
+
+    /* the first number is the origin: where the program goes in memory */
+    uint16_t origin;
+    fread(&origin, sizeof(origin), 1, file);
+    origin = swap16(origin);
+
+    /* read the rest of the file straight into memory, starting at origin */
+    size_t max_read = MEMORY_MAX - origin;
+    uint16_t *p = &memory[origin];
+    size_t read = fread(p, sizeof(uint16_t), max_read, file);
+
+    /* fix the byte order of every number we read */
+    for (size_t i = 0; i < read; i++)
+    {
+        p[i] = swap16(p[i]);
+    }
+
+    fclose(file);
+    return 1;
+}
+
+int main(int argc, const char *argv[])
 
 {
+    if (argc < 2)
+    {
+        printf("Usage ./lc3 program.obj\n");
+        return 2;
+    }
+    if (read_image(argv[1]) == 0)
+    {
+        printf("failed to load image");
+        return 1;
+    }
     signal(SIGINT, handle_interrupt);
     disable_input_buffering();
 
     reg[R_COND] = FL_ZRO;
     reg[R_PC] = PC_START;
     int running = 1;
-    memory[0x3000] = 0xF020; /* GETC */
-    memory[0x3001] = 0xF021; /* OUT */
-    memory[0x3002] = 0xF025; /* HALT */
     while (running)
     {
         uint16_t instr = mem_read(reg[R_PC]);
