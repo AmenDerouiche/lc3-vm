@@ -154,6 +154,7 @@ void restore_input_buffering(void)
 
 void handle_interrupt(int signal)
 {
+    (void)signal;
     restore_input_buffering();
     printf("\n");
     exit(-2);
@@ -187,251 +188,272 @@ int read_image(const char *path)
     return 1;
 }
 
-int main(int argc, const char *argv[])
+void vm_reset(void)
+{
+    for (int i = 0; i < MEMORY_MAX; i++)
+    {
+        memory[i] = 0;
+    }
 
+    for (int i = 0; i < R_COUNT; i++)
+    {
+        reg[i] = 0;
+    }
+    reg[R_COND] = FL_ZRO;
+    reg[R_PC] = PC_START;
+}
+
+int vm_step(void)
+{
+    uint16_t instr = mem_read(reg[R_PC]);
+    reg[R_PC]++;
+    uint16_t op = instr >> 12;
+    switch (op)
+    {
+    case OP_BR:
+    {
+        uint16_t cond_flag = (instr >> 9) & 0x7;
+        uint16_t pc_offset = sign_extend((instr & 0x1ff), 9);
+        if ((reg[R_COND] & cond_flag) != 0)
+        {
+            reg[R_PC] += pc_offset;
+        }
+    }
+
+    break;
+    case OP_ADD:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t r1 = (instr >> 6) & 0x7;
+        uint16_t imm_flag = (instr >> 5) & 0x1;
+        if (imm_flag == 1)
+        {
+            uint16_t imm5 = instr & 0x1f;
+            uint16_t value = sign_extend(imm5, 5);
+            reg[r0] = reg[r1] + value;
+        }
+        else
+        {
+            uint16_t r2 = instr & 0x7;
+            reg[r0] = reg[r1] + reg[r2];
+        }
+        update_flags(r0);
+    }
+    break;
+    case OP_LD:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t PCoffset = sign_extend((instr & 0x1ff), 9);
+        uint16_t address = reg[R_PC] + PCoffset;
+        reg[r0] = mem_read(address);
+        update_flags(r0);
+    }
+    break;
+    case OP_ST:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t PCoffset = sign_extend((instr & 0x1ff), 9);
+        uint16_t address = PCoffset + reg[R_PC];
+        mem_write(address, reg[r0]);
+    }
+    break;
+    case OP_JSR:
+    {
+        reg[R_R7] = reg[R_PC];
+        uint16_t long_flag = (instr >> 11) & 0x1;
+        if (long_flag)
+        {
+            uint16_t PCoffset11 = sign_extend((instr) & 0x7ff, 11);
+            reg[R_PC] += PCoffset11;
+        }
+        else
+        {
+            uint16_t BaseR = (instr >> 6) & 0x7;
+            reg[R_PC] = reg[BaseR];
+        }
+    }
+    break;
+    case OP_AND:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t r1 = (instr >> 6) & 0x7;
+        uint16_t imm_flag = (instr >> 5) & 0x1;
+        if (imm_flag == 1)
+        {
+            uint16_t imm5 = instr & 0x1f;
+            uint16_t value = sign_extend(imm5, 5);
+            reg[r0] = reg[r1] & value;
+        }
+        else
+        {
+            uint16_t r2 = instr & 0x7;
+            reg[r0] = reg[r1] & reg[r2];
+        }
+        update_flags(r0);
+    }
+    break;
+    case OP_LDR:
+    {
+        uint16_t destiR = (instr >> 9) & 0x7;
+        uint16_t sourR = (instr >> 6) & 0x7;
+        uint16_t PCoffset = sign_extend(instr & 0x3f, 6);
+        uint16_t address = reg[sourR] + PCoffset;
+        reg[destiR] = mem_read(address);
+        update_flags(destiR);
+    }
+    break;
+    case OP_STR:
+    {
+        uint16_t sourR = (instr >> 9) & 0x7;
+        uint16_t baseR = (instr >> 6) & 0x7;
+        uint16_t offset = sign_extend((instr & 0x3f), 6);
+        uint16_t address = offset + reg[baseR];
+        mem_write(address, reg[sourR]);
+    }
+    break;
+    case OP_NOT:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t r1 = (instr >> 6) & 0x7;
+        reg[r0] = ~(reg[r1]);
+        update_flags(r0);
+    }
+    break;
+    case OP_LDI:
+    {
+        uint16_t r0 = (instr >> 9) & 0x7;
+        uint16_t PCoffset = sign_extend(instr & 0x1ff, 9);
+        uint16_t address = reg[R_PC] + PCoffset;
+        uint16_t value = mem_read(address);
+        reg[r0] = mem_read(value);
+        update_flags(r0);
+    }
+    break;
+    case OP_JMP:
+    {
+        uint16_t baseR = (instr >> 6) & 0x7;
+        reg[R_PC] = reg[baseR];
+    }
+    break;
+    case OP_LEA:
+    {
+        uint16_t destiR = (instr >> 9) & 0x7;
+        uint16_t offset = sign_extend(instr & 0x1ff, 9);
+        uint16_t address = offset + reg[R_PC];
+        reg[destiR] = address;
+        update_flags(destiR);
+    }
+    break;
+    case OP_STI:
+    {
+        uint16_t sourR = (instr >> 9) & 0x7;
+        uint16_t PCoffset = sign_extend(instr & 0x1ff, 9);
+        uint16_t address = PCoffset + reg[R_PC];
+        uint16_t value = mem_read(address);
+        mem_write(value, reg[sourR]);
+    }
+    break;
+    case OP_TRAP:
+    {
+        reg[R_R7] = reg[R_PC];
+        uint16_t trap_code = (instr & 0xff);
+        switch (trap_code)
+        {
+        case (TRAP_GETC):
+        {
+            uint16_t ch;
+            ch = getchar();
+            reg[R_R0] = ch;
+            update_flags(R_R0);
+        }
+        break;
+        case (TRAP_OUT):
+        {
+            putc((char)reg[R_R0], stdout);
+            fflush(stdout);
+        }
+        break;
+        case (TRAP_PUTS):
+        {
+            uint16_t current_address = reg[R_R0];
+            while (mem_read(current_address) != 0)
+            {
+                printf("%c", (char)mem_read(current_address));
+                current_address += 1;
+            }
+            fflush(stdout);
+        }
+        break;
+        case (TRAP_IN):
+        {
+            printf("Enter a character: ");
+            fflush(stdout);
+            uint16_t ch = getchar();
+            printf("%c", (char)ch);
+            fflush(stdout);
+            reg[R_R0] = ch;
+            update_flags(R_R0);
+        }
+        break;
+        case (TRAP_PUTSP):
+        {
+            uint16_t add = reg[R_R0];
+            while (mem_read(add) != 0)
+            {
+                uint16_t L = mem_read(add) & 0xFF;
+                uint16_t H = mem_read(add) >> 8;
+                printf("%c", (char)L);
+                if (H != 0)
+                {
+                    printf("%c", (char)H);
+                }
+                add += 1;
+            }
+            fflush(stdout);
+        }
+        break;
+        case (TRAP_HALT):
+        {
+            printf("HALT\n");
+            fflush(stdout);
+            return 0;
+        }
+        }
+    }
+    break;
+    case OP_RTI:
+    case OP_RES:
+    default:
+        return 0;
+    }
+
+    return 1;
+}
+
+int main(int argc, const char *argv[])
 {
     if (argc < 2)
     {
-        printf("Usage ./lc3 program.obj\n");
+        printf("usage: ./lc3 program.obj\n");
         return 2;
     }
+
+    /* load the program first, while the terminal is still normal */
+    vm_reset();
     if (read_image(argv[1]) == 0)
     {
-        printf("failed to load image");
+        printf("failed to load image: %s\n", argv[1]);
         return 1;
     }
+
+    /* only now switch the terminal to raw mode */
     signal(SIGINT, handle_interrupt);
     disable_input_buffering();
 
-    reg[R_COND] = FL_ZRO;
-    reg[R_PC] = PC_START;
-    int running = 1;
-    while (running)
+    while (vm_step())
     {
-        uint16_t instr = mem_read(reg[R_PC]);
-        reg[R_PC]++;
-        uint16_t op = instr >> 12;
-        switch (op)
-        {
-        case OP_BR:
-        {
-            uint16_t cond_flag = (instr >> 9) & 0x7;
-            uint16_t pc_offset = sign_extend((instr & 0x1ff), 9);
-            if ((reg[R_COND] & cond_flag) != 0)
-            {
-                reg[R_PC] += pc_offset;
-            }
-        }
-
-        break;
-        case OP_ADD:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t r1 = (instr >> 6) & 0x7;
-            uint16_t imm_flag = (instr >> 5) & 0x1;
-            if (imm_flag == 1)
-            {
-                uint16_t imm5 = instr & 0x1f;
-                uint16_t value = sign_extend(imm5, 5);
-                reg[r0] = reg[r1] + value;
-            }
-            else
-            {
-                uint16_t r2 = instr & 0x7;
-                reg[r0] = reg[r1] + reg[r2];
-            }
-            update_flags(r0);
-        }
-        break;
-        case OP_LD:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t PCoffset = sign_extend((instr & 0x1ff), 9);
-            uint16_t address = reg[R_PC] + PCoffset;
-            reg[r0] = mem_read(address);
-            update_flags(r0);
-        }
-        break;
-        case OP_ST:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t PCoffset = sign_extend((instr & 0x1ff), 9);
-            uint16_t address = PCoffset + reg[R_PC];
-            mem_write(address, reg[r0]);
-        }
-        break;
-        case OP_JSR:
-        {
-            reg[R_R7] = reg[R_PC];
-            uint16_t long_flag = (instr >> 11) & 0x1;
-            if (long_flag)
-            {
-                uint16_t PCoffset11 = sign_extend((instr) & 0x7ff, 11);
-                reg[R_PC] += PCoffset11;
-            }
-            else
-            {
-                uint16_t BaseR = (instr >> 6) & 0x7;
-                reg[R_PC] = reg[BaseR];
-            }
-        }
-        break;
-        case OP_AND:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t r1 = (instr >> 6) & 0x7;
-            uint16_t imm_flag = (instr >> 5) & 0x1;
-            if (imm_flag == 1)
-            {
-                uint16_t imm5 = instr & 0x1f;
-                uint16_t value = sign_extend(imm5, 5);
-                reg[r0] = reg[r1] & value;
-            }
-            else
-            {
-                uint16_t r2 = instr & 0x7;
-                reg[r0] = reg[r1] & reg[r2];
-            }
-            update_flags(r0);
-        }
-        break;
-        case OP_LDR:
-        {
-            uint16_t destiR = (instr >> 9) & 0x7;
-            uint16_t sourR = (instr >> 6) & 0x7;
-            uint16_t PCoffset = sign_extend(instr & 0x3f, 6);
-            uint16_t address = reg[sourR] + PCoffset;
-            reg[destiR] = mem_read(address);
-            update_flags(destiR);
-        }
-        break;
-        case OP_STR:
-        {
-            uint16_t sourR = (instr >> 9) & 0x7;
-            uint16_t baseR = (instr >> 6) & 0x7;
-            uint16_t offset = sign_extend((instr & 0x3f), 6);
-            uint16_t address = offset + reg[baseR];
-            mem_write(address, reg[sourR]);
-        }
-        break;
-        case OP_NOT:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t r1 = (instr >> 6) & 0x7;
-            reg[r0] = ~(reg[r1]);
-            update_flags(r0);
-        }
-        break;
-        case OP_LDI:
-        {
-            uint16_t r0 = (instr >> 9) & 0x7;
-            uint16_t PCoffset = sign_extend(instr & 0x1ff, 9);
-            uint16_t address = reg[R_PC] + PCoffset;
-            uint16_t value = mem_read(address);
-            reg[r0] = mem_read(value);
-            update_flags(r0);
-        }
-        break;
-        case OP_JMP:
-        {
-            uint16_t baseR = (instr >> 6) & 0x7;
-            reg[R_PC] = reg[baseR];
-        }
-        break;
-        case OP_LEA:
-        {
-            uint16_t destiR = (instr >> 9) & 0x7;
-            uint16_t offset = sign_extend(instr & 0x1ff, 9);
-            uint16_t address = offset + reg[R_PC];
-            reg[destiR] = address;
-            update_flags(destiR);
-        }
-        break;
-        case OP_STI:
-        {
-            uint16_t sourR = (instr >> 9) & 0x7;
-            uint16_t PCoffset = sign_extend(instr & 0x1ff, 9);
-            uint16_t address = PCoffset + reg[R_PC];
-            uint16_t value = mem_read(address);
-            mem_write(value, reg[sourR]);
-        }
-        break;
-        case OP_TRAP:
-        {
-            reg[R_R7] = reg[R_PC];
-            uint16_t trap_code = (instr & 0xff);
-            switch (trap_code)
-            {
-            case (TRAP_GETC):
-            {
-                uint16_t ch;
-                ch = getchar();
-                reg[R_R0] = ch;
-                update_flags(R_R0);
-            }
-            break;
-            case (TRAP_OUT):
-            {
-                putc((char)reg[R_R0], stdout);
-                fflush(stdout);
-            }
-            break;
-            case (TRAP_PUTS):
-            {
-                uint16_t current_address = reg[R_R0];
-                while (mem_read(current_address) != 0)
-                {
-                    printf("%c", (char)mem_read(current_address));
-                    current_address += 1;
-                }
-                fflush(stdout);
-            }
-            break;
-            case (TRAP_IN):
-            {
-                printf("Enter a character: ");
-                fflush(stdout);
-                uint16_t ch = getchar();
-                printf("%c", (char)ch);
-                fflush(stdout);
-                reg[R_R0] = ch;
-                update_flags(R_R0);
-            }
-            break;
-            case (TRAP_PUTSP):
-            {
-                uint16_t add = reg[R_R0];
-                while (mem_read(add) != 0)
-                {
-                    uint16_t L = mem_read(add) & 0xFF;
-                    uint16_t H = mem_read(add) >> 8;
-                    printf("%c", (char)L);
-                    if (H != 0)
-                    {
-                        printf("%c", (char)H);
-                    }
-                    add += 1;
-                }
-                fflush(stdout);
-            }
-            break;
-            case (TRAP_HALT):
-            {
-                printf("HALT\n");
-                fflush(stdout);
-                running = 0;
-            }
-            break;
-            }
-        }
-        break;
-        case OP_RTI:
-        case OP_RES:
-        default:
-            running = 0;
-            break;
-        }
     }
+
     restore_input_buffering();
     return 0;
 }
