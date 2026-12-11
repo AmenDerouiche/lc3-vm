@@ -1,5 +1,7 @@
 # LC-3 Virtual Machine
 
+[![build-and-test](https://github.com/AmenDerouiche/lc3-vm/actions/workflows/build.yml/badge.svg)](https://github.com/AmenDerouiche/lc3-vm/actions/workflows/build.yml)
+
 A virtual machine for the **LC-3**, a 16-bit educational computer architecture, written from scratch in C.
 It emulates the CPU, memory and keyboard of the LC-3 and runs real LC-3 programs, such as the games **2048** and **Rogue**.
 
